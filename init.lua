@@ -78,7 +78,8 @@ vim.opt.scrolloff = 10
 vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
 
 -- Diagnostic keymaps
-vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
+--  (<leader>q is :wq, see REMAP section below)
+vim.keymap.set('n', '<leader>xl', vim.diagnostic.setloclist, { desc = 'Open diagnostic [L]ocation list' })
 
 -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
 -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
@@ -108,25 +109,25 @@ vim.keymap.set('t', '<Esc><Esc>', '<C-\\><C-n>', { desc = 'Exit terminal mode' }
 
 -- Highlight when yanking (copying) text
 --  Try it with `yap` in normal mode
---  See `:help vim.highlight.on_yank()`
+--  See `:help vim.hl.on_yank()`
 vim.api.nvim_create_autocmd('TextYankPost', {
   desc = 'Highlight when yanking (copying) text',
   group = vim.api.nvim_create_augroup('kickstart-highlight-yank', { clear = true }),
   callback = function()
-    vim.highlight.on_yank()
+    vim.hl.on_yank()
   end,
 })
 
 -- [[ Install `lazy.nvim` plugin manager ]]
 --    See `:help lazy.nvim.txt` or https://github.com/folke/lazy.nvim for more info
 local lazypath = vim.fn.stdpath 'data' .. '/lazy/lazy.nvim'
-if not (vim.uv or vim.loop).fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) then
   local lazyrepo = 'https://github.com/folke/lazy.nvim.git'
   local out = vim.fn.system { 'git', 'clone', '--filter=blob:none', '--branch=stable', lazyrepo, lazypath }
   if vim.v.shell_error ~= 0 then
     error('Error cloning lazy.nvim:\n' .. out)
   end
-end ---@diagnostic disable-next-line: undefined-field
+end
 vim.opt.rtp:prepend(lazypath)
 
 -- [[ Configure and install plugins ]]
@@ -239,12 +240,11 @@ require('lazy').setup({
   --     -- Document existing key chains
   --     spec = {
   --       -- { '<leader>c', group = '[C]ode', mode = { 'n', 'x' } },
-  --       { '<leader>d', group = '[D]ocument' },
+  --       { '<leader>x', group = 'Diagnostics / e[x]tras' },
   --       -- { '<leader>r', group = '[R]ename' },
   --       { '<leader>s', group = '[S]earch' },
-  --       { '<leader>w', group = '[W]orkspace' },
-  --       { '<leader>t', group = '[T]oggle' },
-  --       { '<leader>h', group = 'Git [H]unk', mode = { 'n', 'v' } },
+  --       { '<leader>g', group = '[G]it', mode = { 'n', 'x' } },
+  --       { '<leader>l', group = '[L]aTeX' },
   --     },
   --   },
   -- },
@@ -255,10 +255,23 @@ require('lazy').setup({
   -- you do for a plugin at the top level, you can do for a dependency.
   --
   -- Use the `dependencies` key to specify the dependencies of a particular plugin
-  {
+  { -- Quick switching between a few marked files
     'ThePrimeagen/harpoon',
     branch = 'harpoon2',
     dependencies = { 'nvim-lua/plenary.nvim' },
+    config = function()
+      require('harpoon'):setup() -- harpoon2 needs `:setup()`, so no `opts = {}` here
+    end,
+    keys = {
+      -- stylua: ignore start
+      { '<leader>a', function() require('harpoon'):list():add() end, desc = 'Harpoon: [A]dd file' },
+      { '<C-e>', function() local h = require 'harpoon'; h.ui:toggle_quick_menu(h:list()) end, desc = 'Harpoon: menu' },
+      { '<C-h>', function() require('harpoon'):list():select(1) end, desc = 'Harpoon: file 1' },
+      { '<C-j>', function() require('harpoon'):list():select(2) end, desc = 'Harpoon: file 2' },
+      { '<C-k>', function() require('harpoon'):list():select(3) end, desc = 'Harpoon: file 3' },
+      { '<C-l>', function() require('harpoon'):list():select(4) end, desc = 'Harpoon: file 4' },
+      -- stylua: ignore end
+    },
   },
 
   {
@@ -273,7 +286,6 @@ require('lazy').setup({
   { -- Fuzzy Finder (files, lsp, etc)
     'nvim-telescope/telescope.nvim',
     event = 'VimEnter',
-    branch = '0.1.x',
     dependencies = {
       'nvim-lua/plenary.nvim',
       { -- If encountering errors, see telescope-fzf-native README for installation instructions
@@ -291,8 +303,8 @@ require('lazy').setup({
       },
       { 'nvim-telescope/telescope-ui-select.nvim' },
 
-      -- Useful for getting pretty icons, but requires a Nerd Font.
-      { 'nvim-tree/nvim-web-devicons', enabled = vim.g.have_nerd_font },
+      -- Icons come from mini.icons (in mini.nvim), which stands in for nvim-web-devicons.
+      'nvim-mini/mini.nvim',
     },
     config = function()
       -- Telescope is a fuzzy finder that comes with a lot of different things that
@@ -376,14 +388,6 @@ require('lazy').setup({
     end,
   },
 
-  {
-    'mbbill/undotree',
-
-    config = function()
-      vim.keymap.set('n', '<leader>u', vim.cmd.UndotreeToggle)
-    end,
-  },
-
   -- LSP Plugins
   {
     -- `lazydev` configures Lua LSP for your Neovim config, runtime and plugins
@@ -459,24 +463,31 @@ require('lazy').setup({
           map('gd', require('telescope.builtin').lsp_definitions, '[G]oto [D]efinition')
 
           -- Find references for the word under your cursor.
-          map('gr', require('telescope.builtin').lsp_references, '[G]oto [R]eferences')
+          --  Overrides Neovim's built-in `grr` (quickfix list) with Telescope.
+          --  NOTE: Don't map plain `gr`: Neovim 0.11+ has built-in `grn`, `grr`, `gra`, `gri`,
+          --  `grt` and `grx`, so a `gr` mapping would wait for 'timeoutlen' every time.
+          map('grr', require('telescope.builtin').lsp_references, '[G]oto [R]eferences')
 
           -- Jump to the implementation of the word under your cursor.
           --  Useful when your language has ways of declaring types without an actual implementation.
           map('gI', require('telescope.builtin').lsp_implementations, '[G]oto [I]mplementation')
+          map('gri', require('telescope.builtin').lsp_implementations, '[G]oto [I]mplementation')
 
           -- Jump to the type of the word under your cursor.
           --  Useful when you're not sure what type a variable is and you want to see
           --  the definition of its *type*, not where it was *defined*.
           map('<leader>D', require('telescope.builtin').lsp_type_definitions, 'Type [D]efinition')
+          map('grt', require('telescope.builtin').lsp_type_definitions, '[G]oto [T]ype Definition')
 
           -- Fuzzy find all the symbols in your current document.
           --  Symbols are things like variables, functions, types, etc.
-          map('<leader>ds', require('telescope.builtin').lsp_document_symbols, '[D]ocument [S]ymbols')
+          --  (Overrides Neovim's built-in `gO`; not under <leader>d, which is the black-hole delete.)
+          map('gO', require('telescope.builtin').lsp_document_symbols, 'Open Document Symbols')
 
           -- Fuzzy find all the symbols in your current workspace.
           --  Similar to document symbols, except searches over your entire project.
-          map('<leader>ws', require('telescope.builtin').lsp_dynamic_workspace_symbols, '[W]orkspace [S]ymbols')
+          --  (Not under <leader>w, which is save.)
+          map('gW', require('telescope.builtin').lsp_dynamic_workspace_symbols, 'Open [W]orkspace Symbols')
 
           -- Rename the variable under your cursor.
           --  Most Language Servers support renaming across files, etc.
@@ -484,24 +495,12 @@ require('lazy').setup({
 
           -- Execute a code action, usually your cursor needs to be on top of an error
           -- or a suggestion from your LSP for this to activate.
-          -- map('<leader>ca', vim.lsp.buf.code_action, '[C]ode [A]ction', { 'n', 'x' })
+          --  Use Neovim's built-in `gra` (normal and visual mode).
+          --  (Not under <leader>c, which is comment.)
 
           -- WARN: This is not Goto Definition, this is Goto Declaration.
           --  For example, in C this would take you to the header.
           map('gD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
-
-          -- This function resolves a difference between neovim nightly (version 0.11) and stable (version 0.10)
-          ---@param client vim.lsp.Client
-          ---@param method vim.lsp.protocol.Method
-          ---@param bufnr? integer some lsp support methods only in specific files
-          ---@return boolean
-          local function client_supports_method(client, method, bufnr)
-            if vim.fn.has 'nvim-0.11' == 1 then
-              return client:supports_method(method, bufnr)
-            else
-              return client.supports_method(method, { bufnr = bufnr })
-            end
-          end
 
           -- The following two autocommands are used to highlight references of the
           -- word under your cursor when your cursor rests there for a little while.
@@ -509,7 +508,7 @@ require('lazy').setup({
           --
           -- When you move your cursor, the highlights will be cleared (the second autocommand).
           local client = vim.lsp.get_client_by_id(event.data.client_id)
-          if client and client_supports_method(client, vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
+          if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
             local highlight_augroup = vim.api.nvim_create_augroup('kickstart-lsp-highlight', { clear = false })
             vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
               buffer = event.buf,
@@ -536,10 +535,11 @@ require('lazy').setup({
           -- code, if the language server you are using supports them
           --
           -- This may be unwanted, since they displace some of your code
-          if client and client_supports_method(client, vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf) then
-            map('<leader>th', function()
+          if client and client:supports_method(vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf) then
+            -- (Not under <leader>t, which is :q!)
+            map('<leader>xh', function()
               vim.lsp.inlay_hint.enable(not vim.lsp.inlay_hint.is_enabled { bufnr = event.buf })
-            end, '[T]oggle Inlay [H]ints')
+            end, 'Toggle Inlay [H]ints')
           end
         end,
       })
@@ -561,15 +561,6 @@ require('lazy').setup({
         virtual_text = {
           source = 'if_many',
           spacing = 2,
-          format = function(diagnostic)
-            local diagnostic_message = {
-              [vim.diagnostic.severity.ERROR] = diagnostic.message,
-              [vim.diagnostic.severity.WARN] = diagnostic.message,
-              [vim.diagnostic.severity.INFO] = diagnostic.message,
-              [vim.diagnostic.severity.HINT] = diagnostic.message,
-            }
-            return diagnostic_message[diagnostic.severity]
-          end,
         },
       }
 
@@ -917,9 +908,7 @@ require('lazy').setup({
   },
   {
     'MeanderingProgrammer/render-markdown.nvim',
-    dependencies = { 'nvim-treesitter/nvim-treesitter', 'echasnovski/mini.nvim' }, -- if you use the mini.nvim suite
-    -- dependencies = { 'nvim-treesitter/nvim-treesitter', 'echasnovski/mini.icons' }, -- if you use standalone mini plugins
-    -- dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-tree/nvim-web-devicons' }, -- if you prefer nvim-web-devicons
+    dependencies = { 'nvim-treesitter/nvim-treesitter', 'nvim-mini/mini.nvim' }, -- icons from mini.icons
     ---@module 'render-markdown'
     ---@type render.md.UserConfig
     opts = {},
@@ -929,16 +918,21 @@ require('lazy').setup({
     ---@module 'oil'
     ---@type oil.SetupOpts
     opts = {},
-    -- Optional dependencies
-    dependencies = { { 'echasnovski/mini.icons', opts = {} } },
-    -- dependencies = { "nvim-tree/nvim-web-devicons" }, -- use if you prefer nvim-web-devicons
+    dependencies = { 'nvim-mini/mini.nvim' }, -- icons from mini.icons
     -- Lazy loading is not recommended because it is very tricky to make it work correctly in all situations.
     lazy = false,
   },
 
   { -- Collection of various small independent plugins/modules
-    'echasnovski/mini.nvim',
+    'nvim-mini/mini.nvim',
     config = function()
+      -- File and filetype icons (needs a Nerd Font). Also pretends to be nvim-web-devicons,
+      -- so plugins that only know that one (Telescope) use these icons too.
+      if vim.g.have_nerd_font then
+        require('mini.icons').setup()
+        MiniIcons.mock_nvim_web_devicons()
+      end
+
       -- Better Around/Inside textobjects
       --
       -- Examples:
@@ -970,16 +964,24 @@ require('lazy').setup({
       end
 
       -- ... and there is more!
-      --  Check out: https://github.com/echasnovski/mini.nvim
+      --  Check out: https://github.com/nvim-mini/mini.nvim
     end,
   },
   { -- Highlight, edit, and navigate code
+    -- The `main` branch (the old `master` branch is frozen and does not support Neovim 0.12).
+    -- It only installs parsers and queries; highlighting and indentation are switched on
+    -- below with a FileType autocmd. Needs the `tree-sitter` CLI and a C compiler (from Nix).
+    -- See `:help nvim-treesitter`
     'nvim-treesitter/nvim-treesitter',
+    branch = 'main',
+    lazy = false, -- the plugin does not support lazy-loading
     build = ':TSUpdate',
-    main = 'nvim-treesitter.configs', -- Sets main module to use for opts
-    -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
-    opts = {
-      ensure_installed = {
+    config = function()
+      local ts = require 'nvim-treesitter'
+
+      -- Always installed; parsers for other languages are installed the first time
+      -- a file of that type is opened (see below).
+      ts.install {
         'bash',
         'c',
         'diff',
@@ -988,27 +990,59 @@ require('lazy').setup({
         'luadoc',
         'markdown',
         'markdown_inline',
+        'python',
         'query',
         'vim',
         'vimdoc',
-      },
-      -- Autoinstall languages that are not installed
-      auto_install = true,
-      highlight = {
-        enable = true,
-        -- Some languages depend on vim's regex highlighting system (such as Ruby) for indent rules.
-        --  If you are experiencing weird indenting issues, add the language to
-        --  the list of additional_vim_regex_highlighting and disabled languages for indent.
-        additional_vim_regex_highlighting = { 'ruby' },
-      },
-      indent = { enable = true, disable = { 'ruby' } },
-    },
-    -- There are additional nvim-treesitter modules that you can use to interact
-    -- with nvim-treesitter. You should go explore a few and see what interests you:
+      }
+
+      -- Filetypes that keep Vim's regex syntax highlighting.
+      --  tex: VimTeX's syntax is needed for its math-zone detection and concealing.
+      local skip_filetypes = { tex = true }
+
+      local function enable(buf, lang)
+        -- Without highlight queries treesitter would replace the regex syntax with nothing
+        if not vim.api.nvim_buf_is_valid(buf) or not vim.treesitter.query.get(lang, 'highlights') then
+          return
+        end
+        if not pcall(vim.treesitter.start, buf, lang) then
+          return
+        end
+        if vim.treesitter.query.get(lang, 'indents') then
+          vim.bo[buf].indentexpr = "v:lua.require'nvim-treesitter'.indentexpr()"
+        end
+      end
+
+      local available = nil -- languages nvim-treesitter can install (looked up once)
+      vim.api.nvim_create_autocmd('FileType', {
+        group = vim.api.nvim_create_augroup('custom-treesitter', { clear = true }),
+        callback = function(args)
+          local buf, ft = args.buf, args.match
+          local lang = vim.treesitter.language.get_lang(ft)
+          if skip_filetypes[ft] or not lang then
+            return
+          end
+          if vim.treesitter.language.add(lang) then
+            enable(buf, lang)
+            return
+          end
+          -- Not installed yet: install it (in the background) if nvim-treesitter knows the language
+          available = available or ts.get_available()
+          if vim.tbl_contains(available, lang) and vim.fn.executable 'tree-sitter' == 1 then
+            ts.install(lang):await(function()
+              vim.schedule(function()
+                enable(buf, lang)
+              end)
+            end)
+          end
+        end,
+      })
+    end,
+    -- There are additional treesitter plugins that you can use with Neovim.
+    -- You should go explore a few and see what interests you:
     --
-    --    - Incremental selection: Included, see `:help nvim-treesitter-incremental-selection-mod`
     --    - Show your current context: https://github.com/nvim-treesitter/nvim-treesitter-context
-    --    - Treesitter + textobjects: https://github.com/nvim-treesitter/nvim-treesitter-textobjects
+    --    - Treesitter + textobjects: https://github.com/nvim-treesitter/nvim-treesitter-textobjects (also has a `main` branch)
   },
 
   -- The following comments only work if you have downloaded the kickstart repo, not just copy pasted the
@@ -1059,47 +1093,6 @@ require('lazy').setup({
   },
 })
 
--- The line beneath this is called `modeline`. See `:help modeline`
--- vim: ts=2 sts=2 sw=2 et
-
--- ##################################
--- ##############  firevim  #########
--- ##################################
-
-if vim.g.started_by_firenvim then
-  -- General config for firenvim
-  vim.g.firenvim_config = {
-    globalSettings = {
-      alt = 'all',
-    },
-    localSettings = {
-      ['.*'] = {
-        cmdline = 'neovim',
-        priority = 0,
-        selector = 'textarea',
-        takeover = 'never',
-      },
-    },
-  }
-
-  -- Setup function for firenvim
-  local function setup_firenvim()
-    vim.opt.filetype = 'markdown'
-    vim.opt.ruler = false
-    vim.opt.showcmd = false
-    vim.opt.laststatus = 0
-    vim.opt.showtabline = 0
-  end
-
-  -- Create autocmd group and command
-  local firenvim_group = vim.api.nvim_create_augroup('firenvim', { clear = true })
-  vim.api.nvim_create_autocmd('FileType', {
-    pattern = 'text',
-    callback = setup_firenvim,
-    group = firenvim_group,
-  })
-end
-
 -- #################################
 -- ########## Terminal #############
 -- #################################
@@ -1131,103 +1124,118 @@ local state = {
   floating = {
     buf = -1,
     win = -1,
+    job = nil, -- channel id of the shell running in the terminal buffer
     insert_mode = true, -- Track if terminal was in insert mode
   },
 }
 
-local function create_floating_window(opts)
-  opts = opts or {}
-  local width = opts.width or math.floor(vim.o.columns * 0.9)
-  local height = opts.height or math.floor(vim.o.lines * 0.8)
-  local col = math.floor((vim.o.columns - width) / 2)
-  local row = 0
+-- True while the shell in the floating terminal is still running
+-- (it is gone after `exit`, or when the buffer was deleted).
+local function terminal_alive()
+  local f = state.floating
+  return f.job ~= nil and vim.api.nvim_buf_is_valid(f.buf) and vim.fn.jobwait({ f.job }, 0)[1] == -1
+end
 
-  local buf = vim.api.nvim_buf_is_valid(opts.buf) and opts.buf or vim.api.nvim_create_buf(false, true)
-  local win_config = {
+local function open_floating_window(buf)
+  local width = math.floor(vim.o.columns * 0.9)
+  local height = math.floor(vim.o.lines * 0.8)
+  return vim.api.nvim_open_win(buf, true, {
     relative = 'editor',
     width = width,
     height = height,
-    col = col,
-    row = row,
+    col = math.floor((vim.o.columns - width) / 2),
+    row = 0,
     style = 'minimal',
     border = 'rounded',
-  }
-
-  local win = vim.api.nvim_open_win(buf, true, win_config)
-  return { buf = buf, win = win, insert_mode = state.floating.insert_mode }
+  })
 end
 
-local toggle_terminal = function()
-  if not vim.api.nvim_win_is_valid(state.floating.win) then
-    state.floating = create_floating_window { buf = state.floating.buf }
-    if vim.bo[state.floating.buf].buftype ~= 'terminal' then
-      vim.cmd.terminal()
-      job_id = vim.bo.channel
+-- Show the floating terminal, starting a new shell if there is none (or it has exited).
+local function open_terminal()
+  local f = state.floating
+  if not terminal_alive() then
+    -- Throw away the buffer of an exited shell ("[Process exited]")
+    if vim.api.nvim_buf_is_valid(f.buf) then
+      vim.api.nvim_buf_delete(f.buf, { force = true })
     end
-
-    -- Restore insert mode state
-    if not state.floating.insert_mode then
-      vim.api.nvim_win_call(state.floating.win, function()
-        vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<C-\\><C-n>', true, false, true), 'n', false)
-      end)
-    else
-      vim.cmd.startinsert()
-    end
+    f.buf = vim.api.nvim_create_buf(false, true)
+    f.win = open_floating_window(f.buf)
+    vim.cmd.terminal() -- turns the empty scratch buffer into the terminal
+    f.job = vim.bo[f.buf].channel
   else
-    -- Save current mode before hiding
-    vim.api.nvim_win_call(state.floating.win, function()
-      state.floating.insert_mode = (vim.fn.mode() == 'i' or vim.fn.mode() == 't')
-    end)
-    vim.api.nvim_win_hide(state.floating.win)
+    f.win = open_floating_window(f.buf)
   end
+  -- A terminal window opens in normal mode; enter terminal mode if that is how it was left
+  if f.insert_mode then
+    vim.cmd.startinsert()
+  end
+end
+
+local function hide_terminal()
+  local f = state.floating
+  -- Remember the mode so it is restored the next time the terminal is shown
+  f.insert_mode = vim.api.nvim_get_current_win() == f.win and vim.fn.mode() == 't'
+  vim.api.nvim_win_hide(f.win)
+end
+
+local function toggle_terminal()
+  if vim.api.nvim_win_is_valid(state.floating.win) then
+    hide_terminal()
+  else
+    open_terminal()
+  end
+end
+
+-- Send a command line to the floating terminal, show it in normal mode and follow the output.
+local function run_in_terminal(cmd)
+  local f = state.floating
+  if not vim.api.nvim_win_is_valid(f.win) then
+    f.insert_mode = false
+    open_terminal()
+  else
+    vim.api.nvim_set_current_win(f.win)
+    vim.cmd.stopinsert()
+  end
+  vim.fn.chansend(f.job, cmd .. '\r')
+  -- In normal mode the terminal keeps scrolling with new output while the cursor is on the last line
+  vim.cmd 'normal! G'
+  f.insert_mode = false
 end
 
 -- Create a floating window with default dimensions
 vim.api.nvim_create_user_command('Floaterminal', toggle_terminal, {})
 vim.keymap.set({ 'n', 't' }, '<C-s>', toggle_terminal)
 
-vim.keymap.set('n', '<leader>r', function()
-  vim.cmd 'write'
-  if rawget(_G, 'job_id') == nil then
-    toggle_terminal()
-    toggle_terminal()
-  end
-  local filename = vim.fn.expand '%'
-  vim.fn.chansend(job_id, { 'python ' .. filename .. '\r\n' })
-  -- Ensure the terminal window is open
-  if not vim.api.nvim_win_is_valid(state.floating.win) then
-    toggle_terminal()
-  end
-  -- Switch to normal mode and scroll to the bottom
-  vim.api.nvim_win_call(state.floating.win, function()
-    -- Exit terminal mode to normal mode
-    vim.api.nvim_feedkeys(vim.api.nvim_replace_termcodes('<C-\\><C-n>', true, false, true), 'n', false)
-    -- Scroll to the bottom
-    vim.cmd 'normal! G'
-  end)
-  -- Update state to start in normal mode next time
-  state.floating.insert_mode = false
-end)
+-- <leader>r: save and run the current file in the floating terminal.
+-- Only mapped for filetypes listed here; the file's absolute path is quoted for the shell,
+-- so spaces in names and a changed working directory don't matter.
+local runners = {
+  python = 'python',
+}
 
--- vim.keymap.set('n', '<leader>x', function()
---   if rawget(_G, 'job_id') == nil then
---     toggle_terminal()
---     toggle_terminal()
---   end
---   local filename = vim.api.nvim_buf_get_name(0)
---   vim.fn.chansend(job_id, { 'chmod +x ' .. filename .. '\r\n' })
--- end)
+vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('custom-run-file', { clear = true }),
+  pattern = vim.tbl_keys(runners),
+  callback = function(args)
+    vim.keymap.set('n', '<leader>r', function()
+      vim.cmd 'write'
+      local file = vim.api.nvim_buf_get_name(args.buf)
+      run_in_terminal(runners[vim.bo[args.buf].filetype] .. ' ' .. vim.fn.shellescape(file))
+    end, { buffer = args.buf, desc = '[R]un current file' })
+  end,
+})
 
 -- #################################
 -- ##########  REMAP  ##############
 -- #################################
 
-vim.keymap.set('n', 'j', 'gj', { noremap = true })
-vim.keymap.set('n', 'k', 'gk', { noremap = true })
+-- Move by screen line through wrapped text, but by real line when given a count (e.g. `5j`),
+-- so counts and relative line numbers stay correct.
+vim.keymap.set({ 'n', 'x' }, 'j', "v:count == 0 ? 'gj' : 'j'", { expr = true, desc = 'Down (wrap-aware)' })
+vim.keymap.set({ 'n', 'x' }, 'k', "v:count == 0 ? 'gk' : 'k'", { expr = true, desc = 'Up (wrap-aware)' })
 
 -- select all, Y
--- vim.keymap.set('n', '<C-a>', 'ggVG', { noremap = true, silent = true })
-vim.keymap.set('n', 'Y', 'y$')
+-- vim.keymap.set('n', '<C-a>', 'ggVG', { silent = true })
 
 vim.keymap.set('n', '<C-d>', '<C-d>zz')
 vim.keymap.set('n', '<C-u>', '<C-u>zz')
@@ -1247,21 +1255,32 @@ vim.keymap.set('x', 'K', ":m '<-2<CR>gv=gv")
 vim.keymap.set('x', '<leader>p', [["_dP]])
 vim.keymap.set({ 'n', 'x' }, '<leader>d', [["_d]])
 
+-- Undo tree (built into Neovim 0.12, replaces the mbbill/undotree plugin)
+vim.cmd.packadd 'nvim.undotree'
+vim.keymap.set('n', '<leader>u', '<cmd>Undotree<CR>', { desc = 'Toggle [U]ndo tree' })
+
 -- comment
 vim.keymap.set('n', '<leader>c', 'gcc', { remap = true })
 vim.keymap.set('x', '<leader>c', 'gc', { remap = true })
 
-vim.keymap.set('n', '<leader>e', '<cmd>Oil<CR>', { remap = true })
+vim.keymap.set('n', '<leader>e', '<cmd>Oil<CR>')
 
-vim.keymap.set('n', '<leader>i', 'A<Space># type: ignore<Esc>', { remap = true })
+-- <leader>i: append `# type: ignore` (Python only)
+vim.api.nvim_create_autocmd('FileType', {
+  group = vim.api.nvim_create_augroup('custom-python-maps', { clear = true }),
+  pattern = 'python',
+  callback = function(args)
+    vim.keymap.set('n', '<leader>i', 'A # type: ignore<Esc>', { buffer = args.buf, desc = 'Add # type: ignore' })
+  end,
+})
 
-vim.keymap.set('n', '<C-S-a>', 'ggVG', { noremap = true, silent = true })
-vim.keymap.set('x', '<C-S-a>', '<Esc>ggVG', { noremap = true, silent = true })
-vim.keymap.set('i', '<C-S-a>', '<Esc>ggVG', { noremap = true, silent = true })
+vim.keymap.set('n', '<C-S-a>', 'ggVG', { silent = true })
+vim.keymap.set('x', '<C-S-a>', '<Esc>ggVG', { silent = true })
+vim.keymap.set('i', '<C-S-a>', '<Esc>ggVG', { silent = true })
 
-vim.keymap.set('n', '<leader>w', '<cmd>w<CR>', { remap = true })
-vim.keymap.set('n', '<leader>q', '<cmd>wq<CR>', { remap = true })
-vim.keymap.set('n', '<leader>t', '<cmd>q!<CR>', { remap = true })
+vim.keymap.set('n', '<leader>w', '<cmd>w<CR>')
+vim.keymap.set('n', '<leader>q', '<cmd>wq<CR>')
+vim.keymap.set('n', '<leader>t', '<cmd>q!<CR>')
 
 -- ###################
 -- ### Settings ######
@@ -1272,46 +1291,79 @@ vim.opt.softtabstop = 4
 vim.opt.shiftwidth = 4
 vim.opt.expandtab = true
 
-vim.o.linebreak = true
-vim.o.autoindent = true -- Indents word-wrapped lines as much as the 'parent' line
-vim.o.breakindent = true -- Ensures word-wrap does not split words
-
-vim.opt.smartindent = true
+vim.o.linebreak = true -- Wrap long lines at word boundaries instead of in the middle of a word
+-- (breakindent, which indents wrapped lines like their 'parent' line, is set at the top)
 
 -- When editing a file, always jump to the last known cursor position.
-vim.cmd [[
-autocmd BufReadPost * if line("'\"") > 0 && line("'\"") <= line("$") | exe "normal! g`\"" | endif
-]]
+--  (Not for commit messages and rebase lists, which should start at the top.)
+vim.api.nvim_create_autocmd('BufReadPost', {
+  group = vim.api.nvim_create_augroup('custom-restore-cursor', { clear = true }),
+  callback = function(args)
+    if vim.tbl_contains({ 'gitcommit', 'gitrebase' }, vim.bo[args.buf].filetype) then
+      return
+    end
+    local mark = vim.api.nvim_buf_get_mark(args.buf, '"')
+    if mark[1] > 0 and mark[1] <= vim.api.nvim_buf_line_count(args.buf) then
+      pcall(vim.api.nvim_win_set_cursor, 0, mark)
+    end
+  end,
+})
 
 vim.opt.swapfile = false
 vim.opt.backup = false
-vim.opt.undodir = os.getenv 'HOME' .. '/.vim/undodir'
-vim.opt.undofile = true
-
-vim.opt.termguicolors = true -- enable richer colors
+-- (undofile is set at the top; undo files go to Neovim's default 'undodir', ~/.local/state/nvim/undo)
 
 -- to not have the keystrokes in the bottom right corner
 vim.opt.showcmd = false
 
-vim.o.shell = '/run/current-system/sw/bin/fish'
+-- fish for :terminal and :!, if installed (falls back to Neovim's default otherwise)
+if vim.fn.executable 'fish' == 1 then
+  vim.o.shell = vim.fn.exepath 'fish'
+end
 
--- Disable line wrap for Python files
-vim.api.nvim_create_autocmd('FileType', {
-  pattern = { 'python', 'lua', 'c' },
-  callback = function()
-    vim.opt_local.wrap = false
-  end,
+-- Per-filetype window options: no line wrap for code, no line numbers for markdown.
+--  'wrap' and 'number' belong to the window, not the buffer, so they are set again
+--  every time a file is shown in a window (BufWinEnter). Otherwise a markdown file
+--  would leave its window without numbers for the next file opened in it, and a
+--  Python file would leave it without wrapping.
+--  Only real files (buftype '') are touched, so popups like LSP hover (which are
+--  markdown too), Telescope, Oil and terminals keep their own settings.
+local nowrap_filetypes = { python = true, lua = true, c = true }
+local function set_filetype_window_options(args)
+  local buf = args.buf
+  if vim.bo[buf].buftype ~= '' or vim.api.nvim_get_current_buf() ~= buf then
+    return
+  end
+  local ft = vim.bo[buf].filetype
+  vim.wo.wrap = not nowrap_filetypes[ft]
+  vim.wo.number = ft ~= 'markdown'
+end
+local window_options_group = vim.api.nvim_create_augroup('custom-filetype-window-options', { clear = true })
+vim.api.nvim_create_autocmd({ 'FileType', 'BufWinEnter' }, {
+  group = window_options_group,
+  callback = set_filetype_window_options,
 })
 
--- Disable line wrap for Python files
+-- Markdown: save when leaving insert mode (only that buffer, only if it changed)
+local markdown_autosave_group = vim.api.nvim_create_augroup('custom-markdown-autosave', { clear = true })
 vim.api.nvim_create_autocmd('FileType', {
-  pattern = { 'markdown' },
-  callback = function()
-    vim.opt.number = false
-    -- Save when leaving insert mode
+  group = markdown_autosave_group,
+  pattern = 'markdown',
+  callback = function(args)
+    if vim.bo[args.buf].buftype ~= '' then
+      return -- e.g. LSP hover popups
+    end
+    vim.api.nvim_clear_autocmds { group = markdown_autosave_group, event = 'InsertLeave', buffer = args.buf }
     vim.api.nvim_create_autocmd('InsertLeave', {
-      pattern = '*.md',
-      command = 'silent! write',
+      group = markdown_autosave_group,
+      buffer = args.buf,
+      callback = function()
+        if vim.bo[args.buf].modified and vim.api.nvim_buf_get_name(args.buf) ~= '' then
+          vim.api.nvim_buf_call(args.buf, function()
+            vim.cmd 'silent! update'
+          end)
+        end
+      end,
     })
   end,
 })
@@ -1326,39 +1378,6 @@ end, { desc = 'Highlight word under cursor' })
 -- also indent comments
 vim.opt.formatoptions:append 'j'
 
--- Harpoon
-
-local harpoon = require 'harpoon'
-harpoon:setup()
-
-vim.keymap.set('n', '<leader>a', function()
-  harpoon:list():add()
-end)
-vim.keymap.set('n', '<C-e>', function()
-  harpoon.ui:toggle_quick_menu(harpoon:list())
-end)
-
-vim.keymap.set('n', '<C-h>', function()
-  harpoon:list():select(1)
-end)
-vim.keymap.set('n', '<C-j>', function()
-  harpoon:list():select(2)
-end)
-vim.keymap.set('n', '<C-k>', function()
-  harpoon:list():select(3)
-end)
-vim.keymap.set('n', '<C-l>', function()
-  harpoon:list():select(4)
-end)
-
--- Toggle previous & next buffers stored within Harpoon list
--- vim.keymap.set('n', '<C-S-P>', function()
---   harpoon:list():prev()
--- end)
--- vim.keymap.set('n', '<C-S-N>', function()
---   harpoon:list():next()
--- end)
-
 -- no clipboard for c and x
 vim.keymap.set({ 'n', 'x' }, 'c', '"_c')
 vim.keymap.set({ 'n', 'x' }, 'C', '"_C')
@@ -1366,3 +1385,6 @@ vim.keymap.set({ 'n', 'x' }, 'x', '"_x')
 
 vim.keymap.set('n', '<leader>ll', '<cmd>VimtexCompile<CR>', { desc = 'LaTeX compile' })
 vim.keymap.set('n', '<leader>lv', '<cmd>VimtexView<CR>', { desc = 'LaTeX view PDF' })
+
+-- The line beneath this is called `modeline`. See `:help modeline`
+-- vim: ts=2 sts=2 sw=2 et
