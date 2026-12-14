@@ -682,7 +682,7 @@ require('lazy').setup({
         function()
           require('conform').format { async = true, lsp_format = 'fallback' }
         end,
-        mode = '',
+        mode = { 'n', 'x' },
         desc = '[F]ormat buffer',
       },
     },
@@ -721,7 +721,6 @@ require('lazy').setup({
     dependencies = {
       -- Snippet Engine & its associated nvim-cmp source
       {
-        'hrsh7th/cmp-omni', -- latex
         'L3MON4D3/LuaSnip',
         build = (function()
           -- Build Step is needed for regex support in snippets.
@@ -750,7 +749,7 @@ require('lazy').setup({
       --  nvim-cmp does not ship with all sources by default. They are split
       --  into multiple repos for maintenance purposes.
       'hrsh7th/cmp-nvim-lsp',
-      'hrsh7th/cmp-path',
+      'hrsh7th/cmp-omni', -- LaTeX (VimTeX omnifunc)
       'hrsh7th/cmp-path',
       'hrsh7th/cmp-nvim-lsp-signature-help',
     },
@@ -1237,27 +1236,27 @@ vim.keymap.set('n', 'n', 'nzzzv')
 vim.keymap.set('n', 'N', 'Nzzzv')
 
 -- L and H
-vim.keymap.set({ 'n', 'v', 'x', 'o' }, 'H', '_')
-vim.keymap.set({ 'n', 'v', 'x', 'o' }, 'L', '$')
+vim.keymap.set({ 'n', 'x', 'o' }, 'H', '_')
+vim.keymap.set({ 'n', 'x', 'o' }, 'L', '$')
 
 -- move lines
-vim.keymap.set('v', 'J', ":m '>+1<CR>gv=gv")
-vim.keymap.set('v', 'K', ":m '<-2<CR>gv=gv")
+vim.keymap.set('x', 'J', ":m '>+1<CR>gv=gv")
+vim.keymap.set('x', 'K', ":m '<-2<CR>gv=gv")
 
 -- No clipboard override
 vim.keymap.set('x', '<leader>p', [["_dP]])
-vim.keymap.set({ 'n', 'v' }, '<leader>d', [["_d]])
+vim.keymap.set({ 'n', 'x' }, '<leader>d', [["_d]])
 
 -- comment
 vim.keymap.set('n', '<leader>c', 'gcc', { remap = true })
-vim.keymap.set({ 'v', 'x' }, '<leader>c', 'gc', { remap = true })
+vim.keymap.set('x', '<leader>c', 'gc', { remap = true })
 
 vim.keymap.set('n', '<leader>e', '<cmd>Oil<CR>', { remap = true })
 
 vim.keymap.set('n', '<leader>i', 'A<Space># type: ignore<Esc>', { remap = true })
 
 vim.keymap.set('n', '<C-S-a>', 'ggVG', { noremap = true, silent = true })
-vim.keymap.set('v', '<C-S-a>', '<Esc>ggVG', { noremap = true, silent = true })
+vim.keymap.set('x', '<C-S-a>', '<Esc>ggVG', { noremap = true, silent = true })
 vim.keymap.set('i', '<C-S-a>', '<Esc>ggVG', { noremap = true, silent = true })
 
 vim.keymap.set('n', '<leader>w', '<cmd>w<CR>', { remap = true })
@@ -1361,9 +1360,9 @@ end)
 -- end)
 
 -- no clipboard for c and x
-vim.keymap.set({ 'n', 'v' }, 'c', '"_c')
-vim.keymap.set({ 'n', 'v' }, 'C', '"_C')
-vim.keymap.set({ 'n', 'v' }, 'x', '"_x')
+vim.keymap.set({ 'n', 'x' }, 'c', '"_c')
+vim.keymap.set({ 'n', 'x' }, 'C', '"_C')
+vim.keymap.set({ 'n', 'x' }, 'x', '"_x')
 
 vim.keymap.set('n', '<leader>ll', '<cmd>VimtexCompile<CR>', { desc = 'LaTeX compile' })
 vim.keymap.set('n', '<leader>lv', '<cmd>VimtexView<CR>', { desc = 'LaTeX view PDF' })
