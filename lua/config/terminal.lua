@@ -84,6 +84,8 @@ vim.keymap.set({ 'n', 't' }, '<C-s>', toggle_terminal, { desc = 'Toggle floating
 -- so spaces in names and a changed working directory don't matter.
 local runners = {
   python = 'python',
+  sh = 'bash', -- Neovim gives shell scripts filetype 'sh', also with a bash shebang
+  bash = 'bash',
 }
 
 vim.api.nvim_create_autocmd('FileType', {
